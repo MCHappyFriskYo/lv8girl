@@ -3,7 +3,6 @@ error_reporting(E_ALL);
 ini_set('display_errors', 1);
 require_once "config.php";
 
-// 核心：未登录禁止访问本页面
 if (!isset($_SESSION['uid'])) {
     $_SESSION['msg'] = "请先登录账号后查看联考内容";
     header("Location: index.php");
@@ -11,16 +10,14 @@ if (!isset($_SESSION['uid'])) {
 }
 $uid = $_SESSION['uid'];
 
-// 查询所有已发布联考
 $sql = "SELECT id, title, time_limit, full_score, download_paper, download_card 
         FROM paper 
         WHERE paper_type = 1 AND is_publish = 1 
         ORDER BY create_time DESC";
 $examList = $pdo->query($sql)->fetchAll();
 
-// 查询当前用户自己所有联考答题卡提交记录
 $mySubmitRec = $pdo->prepare("
-    SELECT ar.id, ar.submit_time, ar.card_img, ar.score, ar.comment, p.title
+    SELECT ar.id, ar.submit_time, ar.card_img1,ar.card_img2,ar.card_img3,ar.card_img4,ar.card_img5,ar.card_img6, ar.score, ar.score_detail, ar.comment, p.title,p.question_nos
     FROM answer_record ar
     LEFT JOIN paper p ON ar.paper_id = p.id
     WHERE ar.uid = ? AND p.paper_type = 1
@@ -59,7 +56,7 @@ body{background:#f4f6f8;}
 
     <div class="box mb-6">
         <p class="text-gray-600 text-sm">
-            使用流程：下载试卷PDF打印做题 → 下载答题卡PDF手写填写 → 点击【上传答题卡】提交照片等待教师批改
+            使用流程：下载试卷PDF打印做题 → 下载答题卡PDF手写填写 → 点击【上传答题卡】提交6面照片等待教师逐题打分
         </p>
     </div>
 
@@ -73,7 +70,7 @@ body{background:#f4f6f8;}
         <div class="box mb-4">
             <h3 class="text-lg font-semibold mb-2"><?=htmlspecialchars($item['title'])?></h3>
             <p class="text-sm text-gray-500 mb-4">
-                考试时长：<?=$item['time_limit']?> 分钟 &nbsp;|&nbsp; 总分：<?=$item['full_score']?> 分
+                考试时长：<?=$item['time_limit']?> 分钟
             </p>
             <div class="flex flex-wrap gap-2">
                 <?php 
@@ -94,7 +91,6 @@ body{background:#f4f6f8;}
                     </a>
                 <?php endif; ?>
 
-                <!-- 上传答题卡按钮，跳转上传页面 -->
                 <a href="upload_card.php?pid=<?=$item['id']?>" class="btn btn-orange">
                     <i class="fa fa-upload mr-1"></i>上传答题卡
                 </a>
@@ -103,36 +99,12 @@ body{background:#f4f6f8;}
         <?php endforeach; ?>
     <?php endif; ?>
 
-    <!-- 个人答题卡提交记录区域 -->
     <div class="box mt-8">
-        <h2 class="text-lg font-semibold mb-4">我的联考提交记录</h2>
+        <h2 class="text-lg font-semibold mb-4">我的联考提交记录 & 成绩明细</h2>
         <?php if(empty($myRecords)): ?>
             <p class="text-gray-500">你还没有上传过任何联考答题卡</p>
         <?php else: ?>
             <?php foreach ($myRecords as $rec): ?>
-                <?php $isFinish = $rec['score'] !== null; ?>
-                <div class="<?= $isFinish ? 'record-done' : 'record-wait' ?>">
-                    <p class="font-medium"><?=htmlspecialchars($rec['title'])?></p>
-                    <p class="text-sm text-gray-500">提交时间：<?=$rec['submit_time']?></p>
-                    <?php if (!empty($rec['card_img'])): ?>
-                        <p class="my-1">答题卡：<a href="<?=htmlspecialchars($rec['card_img'])?>" target="_blank" class="text-blue-600 underline">查看原图</a></p>
-                    <?php endif; ?>
-                    <?php if ($isFinish): ?>
-                        <p class="text-green-600 font-medium">得分：<?=$rec['score']?> 分</p>
-                        <?php if (!empty($rec['comment'])): ?>
-                            <p>教师评语：<?=htmlspecialchars($rec['comment'])?></p>
-                        <?php endif; ?>
-                    <?php else: ?>
-                        <p class="text-orange-500">等待教师批改中</p>
-                    <?php endif; ?>
-                </div>
-            <?php endforeach; ?>
-        <?php endif; ?>
-    </div>
-
-    <footer class="mt-12 text-center text-sm text-gray-500">
-        LunaticChO © 2026 化学竞赛平台
-    </footer>
-</div>
-</body>
-</html>
+                <?php $isFinish = $rec['score'] !== null;
+                $scoreDetail = [];
+                if
