@@ -21,7 +21,7 @@ if (!is_dir($saveDir)) mkdir($saveDir, 0755, true);
 $editId = isset($_GET['edit']) ? intval($_GET['edit']) : 0;
 $editData = null;
 
-// 如果是修改：读取原有5张图片数据
+// 如果是修改：读取原有6张图片数据
 if ($editId > 0) {
     $check = $pdo->prepare("SELECT * FROM answer_record WHERE id=? AND uid=?");
     $check->execute([$editId, $uid]);
@@ -35,8 +35,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $maxSize = 5 * 1024 * 1024;
     $allowMime = ['image/jpeg','image/png'];
 
-    // 循环处理5个上传文件
-    for ($i = 1; $i <= 5; $i++) {
+    // 循环处理6个上传文件 1~6面
+    for ($i = 1; $i <= 6; $i++) {
         $key = "img".$i;
         $oldImg = trim($_POST['old_img'.$i] ?? '');
         // 没有新文件上传，沿用旧图片
@@ -66,24 +66,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($editId > 0) {
             // 修改原有记录
             $up = $pdo->prepare("
-                UPDATE answer_record SET paper_id=?,card_img1=?,card_img2=?,card_img3=?,card_img4=?,card_img5=?
+                UPDATE answer_record SET paper_id=?,card_img1=?,card_img2=?,card_img3=?,card_img4=?,card_img5=?,card_img6=?
                 WHERE id=? AND uid=?
             ");
             $up->execute([
-                $pid,$imgArr[1],$imgArr[2],$imgArr[3],$imgArr[4],$imgArr[5],
+                $pid,$imgArr[1],$imgArr[2],$imgArr[3],$imgArr[4],$imgArr[5],$imgArr[6],
                 $editId,$uid
             ]);
             $msg = "答题卡图片修改保存成功";
         } else {
             // 新建提交记录
             $ins = $pdo->prepare("
-                INSERT INTO answer_record (uid,paper_id,card_img1,card_img2,card_img3,card_img4,card_img5,submit_time)
-                VALUES (?,?,?,?,?,?,?,NOW())
+                INSERT INTO answer_record (uid,paper_id,card_img1,card_img2,card_img3,card_img4,card_img5,card_img6,submit_time)
+                VALUES (?,?,?,?,?,?,?,?,NOW())
             ");
             $ins->execute([
-                $uid,$pid,$imgArr[1],$imgArr[2],$imgArr[3],$imgArr[4],$imgArr[5]
+                $uid,$pid,$imgArr[1],$imgArr[2],$imgArr[3],$imgArr[4],$imgArr[5],$imgArr[6]
             ]);
-            $msg = "答题卡5面图片上传完成，等待批改";
+            $msg = "答题卡6面图片上传完成，等待批改";
         }
     }
 }
@@ -122,7 +122,7 @@ $myList = $myRecStmt->fetchAll();
 <body class="bg-[#f4f6f8] min-h-screen py-8 px-4">
 <div class="max-w-2xl mx-auto">
     <div class="flex justify-between items-center mb-6">
-        <h1 class="text-2xl font-bold text-[#0d9488]"><i class="fa fa-upload mr-2"></i>答题卡上传（共5面）</h1>
+        <h1 class="text-2xl font-bold text-[#0d9488]"><i class="fa fa-upload mr-2"></i>答题卡上传（共6面）</h1>
         <a href="exam_download.php" class="btn btn-gray">← 返回联考页面</a>
     </div>
 
@@ -135,7 +135,7 @@ $myList = $myRecStmt->fetchAll();
     <!-- 上传表单 -->
     <div class="box">
         <h2 class="text-lg font-semibold mb-4">
-            <?= $editId>0 ? '修改已上传答题卡图片' : '上传答题卡5页图片' ?>
+            <?= $editId>0 ? '修改已上传答题卡图片' : '上传答题卡6页图片' ?>
         </h2>
         <?php if(empty($examList)): ?>
             <p class="text-gray-500">暂无开放联考</p>
@@ -153,9 +153,9 @@ $myList = $myRecStmt->fetchAll();
                 </select>
             </div>
 
-            <p class="text-sm text-orange-600 mb-4">答题卡总共5面，请逐页拍照上传；可重复选择文件替换原有图片</p>
+            <p class="text-sm text-orange-600 mb-4">答题卡总共6面，请逐页拍照上传；可重复选择文件替换原有任意页面图片</p>
 
-            <?php for($i=1;$i<=5;$i++): ?>
+            <?php for($i=1;$i<=6;$i++): ?>
             <?php $oldVal = $editData ? $editData['card_img'.$i] : ''; ?>
             <div class="mb-4 border-b pb-4">
                 <label class="font-medium">第<?=$i?>面答题卡</label>
@@ -185,9 +185,10 @@ $myList = $myRecStmt->fetchAll();
             <p class="text-gray-500">暂无上传记录</p>
         <?php else: ?>
             <?php foreach($myList as $row): ?>
-            <?php $isDone = $row['score']!==null;
+            <?php 
+            $isDone = $row['score']!==null;
             $uploadNum = 0;
-            for($i=1;$i<=5;$i++){
+            for($i=1;$i<=6;$i++){
                 if(!empty($row['card_img'.$i])) $uploadNum++;
             }
             ?>
@@ -196,10 +197,10 @@ $myList = $myRecStmt->fetchAll();
                     <p class="font-medium"><?=htmlspecialchars($row['title'])?></p>
                     <a href="upload_card.php?edit=<?=$row['id']?>" class="btn btn-green text-xs">修改图片</a>
                 </div>
-                <p class="text-sm text-gray-500">提交时间：<?=$row['submit_time']?> | 已上传：<?=$uploadNum?>/5 页</p>
+                <p class="text-sm text-gray-500">提交时间：<?=$row['submit_time']?> | 已上传：<?=$uploadNum?>/6 页</p>
 
                 <div class="flex flex-wrap gap-2 mt-3">
-                    <?php for($i=1;$i<=5;$i++):
+                    <?php for($i=1;$i<=6;$i++):
                         $src = $row['card_img'.$i];
                     ?>
                         <?php if(!empty($src)): ?>
