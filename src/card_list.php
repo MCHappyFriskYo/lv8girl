@@ -14,7 +14,6 @@ $msg = '';
 // 删除整条答题卡记录
 if (isset($_GET['del'])) {
     $delId = intval($_GET['del']);
-    // 删除数据库记录
     $pdo->prepare("DELETE FROM answer_record WHERE id=?")->execute([$delId]);
     $msg = "提交记录已彻底删除";
     header("Location: card_list.php");
@@ -112,7 +111,7 @@ $examList = $pdo->query("SELECT id,title FROM paper WHERE paper_type=1 AND is_pu
         <?php
         $isMark = $row['score']!==null;
         $uploadCount = 0;
-        for($i=1;$i<=5;$i++){
+        for($i=1;$i<=6;$i++){
             if(!empty($row['card_img'.$i])) $uploadCount++;
         }
         ?>
@@ -125,14 +124,14 @@ $examList = $pdo->query("SELECT id,title FROM paper WHERE paper_type=1 AND is_pu
                             <p class="font-bold text-lg"><?=htmlspecialchars($row['title'])?></p>
                             <p class="text-sm text-gray-600">学生：<?=htmlspecialchars($row['username'])?></p>
                             <p class="text-sm text-gray-600">提交时间：<?=$row['submit_time']?></p>
-                            <p class="text-sm font-medium mt-1">已上传：<?=$uploadCount?> / 5 面</p>
+                            <p class="text-sm font-medium mt-1">已上传：<?=$uploadCount?> / 6 面</p>
                         </div>
                         <a href="?del=<?=$row['id']?>" onclick="return confirm('确定要删除这条提交记录？删除后无法恢复')" class="btn btn-red">删除记录</a>
                     </div>
 
-                    <!-- 5张图片预览 -->
+                    <!-- 6张图片预览 -->
                     <div class="flex flex-wrap gap-2 mt-4">
-                        <?php for($i=1;$i<=5;$i++):
+                        <?php for($i=1;$i<=6;$i++):
                             $src = $row['card_img'.$i];
                         ?>
                             <?php if(!empty($src)): ?>
