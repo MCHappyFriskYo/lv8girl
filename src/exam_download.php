@@ -3,6 +3,7 @@ error_reporting(E_ALL);
 ini_set('display_errors', 1);
 require_once "config.php";
 
+// 未登录禁止访问
 if (!isset($_SESSION['uid'])) {
     $_SESSION['msg'] = "请先登录账号后查看联考内容";
     header("Location: index.php");
@@ -10,14 +11,16 @@ if (!isset($_SESSION['uid'])) {
 }
 $uid = $_SESSION['uid'];
 
+// 查询所有已发布联考
 $sql = "SELECT id, title, time_limit, full_score, download_paper, download_card 
         FROM paper 
         WHERE paper_type = 1 AND is_publish = 1 
         ORDER BY create_time DESC";
 $examList = $pdo->query($sql)->fetchAll();
 
+// 查询本人所有提交记录，附带题号、小题得分明细
 $mySubmitRec = $pdo->prepare("
-    SELECT ar.id, ar.submit_time, ar.card_img1,ar.card_img2,ar.card_img3,ar.card_img4,ar.card_img5,ar.card_img6, ar.score, ar.score_detail, ar.comment, p.title,p.question_nos
+    SELECT ar.id, ar.submit_time, ar.score, ar.score_detail, ar.comment, p.title, p.question_nos
     FROM answer_record ar
     LEFT JOIN paper p ON ar.paper_id = p.id
     WHERE ar.uid = ? AND p.paper_type = 1
@@ -43,6 +46,7 @@ $myRecords = $mySubmitRec->fetchAll();
 body{background:#f4f6f8;}
 .record-done{border-left:4px solid #0d9488;background:#f0fdfa;padding:12px;margin-top:10px;border-radius:0 6px 6px 0;}
 .record-wait{border-left:4px solid #f59e0b;background:#fffbeb;padding:12px;margin-top:10px;border-radius:0 6px 6px 0;}
+.score-item{display:inline-block;background:#eef2ff;padding:3px 8px;border-radius:4px;margin:2px;font-size:13px;}
 </style>
 </head>
 <body class="min-h-screen py-8 px-4">
@@ -99,12 +103,54 @@ body{background:#f4f6f8;}
         <?php endforeach; ?>
     <?php endif; ?>
 
+    <!-- 个人提交记录+成绩明细 -->
     <div class="box mt-8">
         <h2 class="text-lg font-semibold mb-4">我的联考提交记录 & 成绩明细</h2>
         <?php if(empty($myRecords)): ?>
             <p class="text-gray-500">你还没有上传过任何联考答题卡</p>
         <?php else: ?>
             <?php foreach ($myRecords as $rec): ?>
-                <?php $isFinish = $rec['score'] !== null;
-                $scoreDetail = [];
-                if
+                <?php 
+                $isFinish = $rec['score'] !== null;
+                // 解析小题得分json
+                $scoreData = [];
+                if (!empty($rec['score_detail'])) {
+                    $scoreData = json_decode($rec['score_detail'], true);
+                }
+                // 拆分题号数组
+                $questionNos = empty($rec['question_nos']) ? [] : explode(',', $rec['question_nos']);
+                ?>
+                <div class="<?= $isFinish ? 'record-done' : 'record-wait' ?>">
+                    <p class="font-medium"><?=htmlspecialchars($rec['title'])?></p>
+                    <p class="text-sm text-gray-500">提交时间：<?=$rec['submit_time']?></p>
+
+                    <?php if ($isFinish): ?>
+                        <!-- 展示每题得分 -->
+                        <div class="my-3">
+                            <span class="font-medium text-sm">各题得分：</span>
+                            <?php foreach ($questionNos as $no):
+                                $no = trim($no);
+                                if ($no === '') continue;
+                                $s = isset($scoreData[$no]) ? $scoreData[$no] : 0;
+                            ?>
+                                <span class="score-item">第<?=$no?>题：<?=$s?>分</span>
+                            <?php endforeach; ?>
+                        </div>
+                        <p class="text-green-600 font-bold text-lg">总分：<?=$rec['score']?> 分</p>
+                        <?php if (!empty($rec['comment'])): ?>
+                            <p class="mt-1">教师评语：<?=htmlspecialchars($rec['comment'])?></p>
+                        <?php endif; ?>
+                    <?php else: ?>
+                        <p class="text-orange-500 mt-2">⏳ 等待教师逐题批改打分</p>
+                    <?php endif; ?>
+                </div>
+            <?php endforeach; ?>
+        <?php endif; ?>
+    </div>
+
+    <footer class="mt-12 text-center text-sm text-gray-500">
+        LunaticChO © 2026 化学竞赛平台
+    </footer>
+</div>
+</body>
+</html>
