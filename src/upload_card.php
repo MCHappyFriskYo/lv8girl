@@ -13,89 +13,118 @@ $uid = $_SESSION['uid'];
 $defaultPaperId = isset($_GET['pid']) ? intval($_GET['pid']) : 0;
 $msg = '';
 
-// 目录创建
+// 答题卡存储目录
 $saveDir = "upload/card/";
-if (!is_dir($saveDir)) mkdir($saveDir, 0755, true);
+if (!is_dir($saveDir)) {
+    mkdir($saveDir, 0755, true);
+}
 
-// 编辑已有记录id
+// 编辑已有记录ID
 $editId = isset($_GET['edit']) ? intval($_GET['edit']) : 0;
 $editData = null;
-
-// 如果是修改：读取原有6张图片数据
 if ($editId > 0) {
     $check = $pdo->prepare("SELECT * FROM answer_record WHERE id=? AND uid=?");
     $check->execute([$editId, $uid]);
     $editData = $check->fetch();
 }
 
-// 提交保存（新增/修改）
+// 表单提交保存逻辑
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $pid = intval($_POST['paper_id']);
-    $imgArr = [];
-    $maxSize = 5 * 1024 * 1024;
-    $allowMime = ['image/jpeg','image/png'];
+    // 兜底判断paper_id
+    $pid = isset($_POST['paper_id']) ? intval($_POST['paper_id']) : 0;
+    if ($pid <= 0) {
+        $msg = "请选择需要提交的联考试卷";
+    } else {
+        $imgArr = [];
+        $maxSize = 5 * 1024 * 1024;
+        $allowMime = ['image/jpeg', 'image/png'];
+        $errorFlag = false;
 
-    // 循环处理6个上传文件 1~6面
-    for ($i = 1; $i <= 6; $i++) {
-        $key = "img".$i;
-        $oldImg = trim($_POST['old_img'.$i] ?? '');
-        // 没有新文件上传，沿用旧图片
-        if ($_FILES[$key]['error'] === 4) {
-            $imgArr[$i] = $oldImg;
-            continue;
-        }
-        // 有新文件上传，校验并保存
-        $file = $_FILES[$key];
-        if ($file['size'] > $maxSize) {
-            $msg = "第{$i}页图片超过5MB限制";
-            break;
-        }
-        $mime = mime_content_type($file['tmp_name']);
-        if (!in_array($mime, $allowMime)) {
-            $msg = "第{$i}页仅支持jpg/png图片";
-            break;
-        }
-        $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
-        $newName = md5(time().$uid.$i.rand()).".".$ext;
-        $path = $saveDir.$newName;
-        move_uploaded_file($file['tmp_name'], $path);
-        $imgArr[$i] = $path;
-    }
+        // 循环处理1~6面图片
+        for ($i = 1; $i <= 6; $i++) {
+            $fileKey = "img" . $i;
+            $oldImg = isset($_POST['old_img' . $i]) ? trim($_POST['old_img' . $i]) : '';
 
-    if ($msg === '') {
-        if ($editId > 0) {
-            // 修改原有记录
-            $up = $pdo->prepare("
-                UPDATE answer_record SET paper_id=?,card_img1=?,card_img2=?,card_img3=?,card_img4=?,card_img5=?,card_img6=?
-                WHERE id=? AND uid=?
-            ");
-            $up->execute([
-                $pid,$imgArr[1],$imgArr[2],$imgArr[3],$imgArr[4],$imgArr[5],$imgArr[6],
-                $editId,$uid
-            ]);
-            $msg = "答题卡图片修改保存成功";
-        } else {
-            // 新建提交记录
-            $ins = $pdo->prepare("
-                INSERT INTO answer_record (uid,paper_id,card_img1,card_img2,card_img3,card_img4,card_img5,card_img6,submit_time)
-                VALUES (?,?,?,?,?,?,?,?,NOW())
-            ");
-            $ins->execute([
-                $uid,$pid,$imgArr[1],$imgArr[2],$imgArr[3],$imgArr[4],$imgArr[5],$imgArr[6]
-            ]);
-            $msg = "答题卡6面图片上传完成，等待批改";
+            // 无文件上传，沿用旧图
+            if (!isset($_FILES[$fileKey]) || $_FILES[$fileKey]['error'] === UPLOAD_ERR_NO_FILE) {
+                $imgArr[$i] = $oldImg;
+                continue;
+            }
+
+            $file = $_FILES[$fileKey];
+            // 上传出错直接终止
+            if ($file['error'] !== UPLOAD_ERR_OK) {
+                $msg = "第{$i}面图片上传异常，请重新选择";
+                $errorFlag = true;
+                break;
+            }
+
+            // 多重兜底：临时文件为空 / 文件不存在 / 大小为0 全部跳过校验
+            $tmpPath = trim($file['tmp_name']);
+            if ($tmpPath === '' || !is_file($tmpPath) || filesize($tmpPath) <= 0) {
+                $imgArr[$i] = $oldImg;
+                continue;
+            }
+
+            // 文件过大校验
+            if ($file['size'] > $maxSize) {
+                $msg = "第{$i}面图片不能超过5MB";
+                $errorFlag = true;
+                break;
+            }
+
+            // 此时才安全调用mime_content_type
+            $mime = mime_content_type($tmpPath);
+            if (!in_array($mime, $allowMime)) {
+                $msg = "第{$i}面仅支持JPG、PNG图片格式";
+                $errorFlag = true;
+                break;
+            }
+
+            // 保存图片
+            $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
+            $newFileName = md5(time() . $uid . $i . rand(1, 9999)) . "." . $ext;
+            $savePath = $saveDir . $newFileName;
+            move_uploaded_file($tmpPath, $savePath);
+            $imgArr[$i] = $savePath;
+        }
+
+        // 无错误写入数据库
+        if (!$errorFlag) {
+            if ($editId > 0) {
+                $updateSql = "UPDATE answer_record 
+                SET paper_id=?,card_img1=?,card_img2=?,card_img3=?,card_img4=?,card_img5=?,card_img6=?
+                WHERE id=? AND uid=?";
+                $stmt = $pdo->prepare($updateSql);
+                $stmt->execute([
+                    $pid, $imgArr[1], $imgArr[2], $imgArr[3], $imgArr[4], $imgArr[5], $imgArr[6],
+                    $editId, $uid
+                ]);
+                $msg = "答题卡图片修改保存成功";
+            } else {
+                $insertSql = "INSERT INTO answer_record 
+                (uid,paper_id,card_img1,card_img2,card_img3,card_img4,card_img5,card_img6,submit_time)
+                VALUES (?,?,?,?,?,?,?,?,NOW())";
+                $stmt = $pdo->prepare($insertSql);
+                $stmt->execute([
+                    $uid, $pid, $imgArr[1], $imgArr[2], $imgArr[3], $imgArr[4], $imgArr[5], $imgArr[6]
+                ]);
+                $msg = "6面答题卡上传完成，等待教师批改";
+            }
         }
     }
 }
 
 // 获取联考列表
-$examList = $pdo->query("SELECT id,title FROM paper WHERE paper_type=1 AND is_publish=1 ORDER BY create_time DESC")->fetchAll();
+$examList = $pdo->query("
+    SELECT id, title FROM paper WHERE paper_type = 1 AND is_publish = 1 ORDER BY create_time DESC
+")->fetchAll();
 
-// 我的全部提交记录
+// 个人提交记录
 $myRecStmt = $pdo->prepare("
     SELECT ar.*,p.title FROM answer_record ar
-    LEFT JOIN paper p ON ar.paper_id=p.id
-    WHERE ar.uid=? AND p.paper_type=1 ORDER BY ar.submit_time DESC
+    LEFT JOIN paper p ON ar.paper_id = p.id
+    WHERE ar.uid = ? AND p.paper_type = 1 ORDER BY ar.submit_time DESC
 ");
 $myRecStmt->execute([$uid]);
 $myList = $myRecStmt->fetchAll();
@@ -105,7 +134,7 @@ $myList = $myRecStmt->fetchAll();
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>答题卡上传与修改</title>
+<title>答题卡上传与修改（共6面）</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css">
 <style>
@@ -132,28 +161,27 @@ $myList = $myRecStmt->fetchAll();
     </div>
     <?php endif; ?>
 
-    <!-- 上传表单 -->
     <div class="box">
         <h2 class="text-lg font-semibold mb-4">
             <?= $editId>0 ? '修改已上传答题卡图片' : '上传答题卡6页图片' ?>
         </h2>
         <?php if(empty($examList)): ?>
-            <p class="text-gray-500">暂无开放联考</p>
+            <p class="text-gray-500">暂无开放联考，暂时无法上传</p>
         <?php else: ?>
         <form method="post" enctype="multipart/form-data">
             <div class="mb-5">
-                <label class="block mb-2 font-medium">选择联考</label>
+                <label class="block mb-2 font-medium">选择对应联考试卷</label>
                 <select name="paper_id" class="w-full border rounded p-2" required>
                     <?php foreach($examList as $ex): ?>
                     <option value="<?=$ex['id']?>"
-                        <?= ($editData?$editData['paper_id']:$defaultPaperId)==$ex['id']?'selected':'' ?>>
+                        <?= (($editData ? $editData['paper_id'] : $defaultPaperId) == $ex['id']) ? 'selected' : '' ?>>
                         <?=htmlspecialchars($ex['title'])?>
                     </option>
                     <?php endforeach; ?>
                 </select>
             </div>
 
-            <p class="text-sm text-orange-600 mb-4">答题卡总共6面，请逐页拍照上传；可重复选择文件替换原有任意页面图片</p>
+            <p class="text-sm text-orange-600 mb-4">答题卡总共6面；无需修改的页面不用重新选择图片，系统会自动保留原图</p>
 
             <?php for($i=1;$i<=6;$i++): ?>
             <?php $oldVal = $editData ? $editData['card_img'.$i] : ''; ?>
@@ -162,7 +190,7 @@ $myList = $myRecStmt->fetchAll();
                 <input type="hidden" name="old_img<?=$i?>" value="<?=htmlspecialchars($oldVal)?>">
                 <input type="file" name="img<?=$i?>" accept="image/jpeg,image/png" class="w-full mt-2">
                 <?php if(!empty($oldVal)): ?>
-                    <p class="text-xs text-green-600 mt-1">已上传此页</p>
+                    <p class="text-xs text-green-600 mt-1">✅ 已上传此页面</p>
                     <img src="<?=$oldVal?>" class="img-preview">
                 <?php else: ?>
                     <p class="text-xs text-gray-400 mt-1">暂未上传该页面</p>
@@ -178,11 +206,10 @@ $myList = $myRecStmt->fetchAll();
         <?php endif; ?>
     </div>
 
-    <!-- 我的提交记录 -->
     <div class="box">
         <h2 class="text-lg font-semibold mb-4">我的提交记录（可点击修改）</h2>
         <?php if(empty($myList)): ?>
-            <p class="text-gray-500">暂无上传记录</p>
+            <p class="text-gray-500">你还没有上传过答题卡</p>
         <?php else: ?>
             <?php foreach($myList as $row): ?>
             <?php 
@@ -204,8 +231,8 @@ $myList = $myRecStmt->fetchAll();
                         $src = $row['card_img'.$i];
                     ?>
                         <?php if(!empty($src)): ?>
-                            <a href="<?=$src?>" target="_blank">
-                                <img src="<?=$src?>" class="w-16 h-20 object-cover border rounded">
+                            <a href="<?=htmlspecialchars($src)?>" target="_blank">
+                                <img src="<?=htmlspecialchars($src)?>" class="w-16 h-20 object-cover border rounded">
                             </a>
                         <?php else: ?>
                             <div class="w-16 h-20 bg-gray-200 flex items-center justify-center text-xs text-gray-400 rounded">空<?=$i?></div>
@@ -219,7 +246,7 @@ $myList = $myRecStmt->fetchAll();
                         <p>教师评语：<?=htmlspecialchars($row['comment'])?></p>
                     <?php endif; ?>
                 <?php else: ?>
-                    <p class="text-orange-500 mt-3">等待教师批改</p>
+                    <p class="text-orange-500 mt-3">等待教师批改中</p>
                 <?php endif; ?>
             </div>
             <?php endforeach; ?>
