@@ -19,13 +19,18 @@ if($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_post'])){
         $msg = "标题和内容不能为空";
     }else{
         // 上传帖子配图
-        if(isset($_FILES['post_img']) && $_FILES['post_img']['error'] == 0){
+        if(isset($_FILES['post_img']) && $_FILES['post_img']['error'] == UPLOAD_ERR_OK){
             $mime = mime_content_type($_FILES['post_img']['tmp_name']);
             $allow = ['image/jpeg','image/png'];
             if(in_array($mime,$allow) && $_FILES['post_img']['size'] < 3*1024*1024){
                 $ext = pathinfo($_FILES['post_img']['name'],PATHINFO_EXTENSION);
                 $name = md5(time().$uid.rand()).'.'.$ext;
-                $imgPath = "upload/post/".$name;
+                $saveDir = "upload/post/";
+                // 自动创建目录
+                if (!file_exists($saveDir)) {
+                    mkdir($saveDir, 0755, true);
+                }
+                $imgPath = $saveDir . $name;
                 move_uploaded_file($_FILES['post_img']['tmp_name'],$imgPath);
             }
         }
