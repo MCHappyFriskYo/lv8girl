@@ -8,7 +8,35 @@ if(!isset($_SESSION['uid'])){
     exit;
 }
 $uid = $_SESSION['uid'];
+$isAdmin = ($_SESSION['role'] == 1);
 $msg = '';
+
+// 删除帖子操作
+if(isset($_GET['del_post']) && !empty($_GET['del_post'])){
+    $pid = intval($_GET['del_post']);
+    // 查询帖子归属、配图地址
+    $getPost = $pdo->prepare("SELECT uid,img FROM posts WHERE id = ?");
+    $getPost->execute([$pid]);
+    $postInfo = $getPost->fetch();
+
+    if($postInfo){
+        // 权限校验：自己的帖子 或者 管理员
+        if($postInfo['uid'] == $uid || $isAdmin){
+            // 删除服务器图片文件
+            if(!empty($postInfo['img']) && file_exists($postInfo['img'])){
+                unlink($postInfo['img']);
+            }
+            // 删除帖子 + 所有评论
+            $pdo->prepare("DELETE FROM post_comments WHERE post_id = ?")->execute([$pid]);
+            $pdo->prepare("DELETE FROM posts WHERE id = ?")->execute([$pid]);
+            $msg = "帖子删除成功";
+        }else{
+            $msg = "无权删除该帖子";
+        }
+    }
+    header("Location: community.php");
+    exit;
+}
 
 // 发布新帖子
 if($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_post'])){
@@ -93,12 +121,20 @@ $allPosts = $pdo->query($listSql)->fetchAll();
     <?php else: ?>
     <?php foreach($allPosts as $item): ?>
     <div class="bg-white rounded-lg p-5 mb-4 border">
-        <div class="flex items-center gap-3 mb-3">
-            <img src="<?=htmlspecialchars($item['avatar'])?>" class="w-10 h-10 rounded-full object-cover">
-            <div>
-                <a href="profile.php?uid=<?=$item['uid']?>" class="font-medium"><?=htmlspecialchars($item['username'])?></a>
-                <p class="text-xs text-gray-500"><?=$item['create_time']?></p>
+        <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-3">
+                <img src="<?=htmlspecialchars($item['avatar'])?>" class="w-10 h-10 rounded-full object-cover">
+                <div>
+                    <a href="profile.php?uid=<?=$item['uid']?>" class="font-medium"><?=htmlspecialchars($item['username'])?></a>
+                    <p class="text-xs text-gray-500"><?=$item['create_time']?></p>
+                </div>
             </div>
+            <!-- 删除按钮：本人 or 管理员可见 -->
+            <?php if($item['uid'] == $uid || $isAdmin): ?>
+            <a href="?del_post=<?=$item['id']?>" onclick="return confirm('确定要永久删除这条帖子？评论和图片都会被清空')" class="text-red-500 text-sm">
+                <i class="fa fa-trash"></i> 删除
+            </a>
+            <?php endif; ?>
         </div>
         <a href="post_detail.php?id=<?=$item['id']?>" class="text-xl font-bold text-teal-700"><?=htmlspecialchars($item['title'])?></a>
         <p class="my-3"><?=htmlspecialchars($item['content'])?></p>
