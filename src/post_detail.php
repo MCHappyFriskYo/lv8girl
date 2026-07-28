@@ -8,6 +8,7 @@ if(!isset($_SESSION['uid'])){
     exit;
 }
 $uid = $_SESSION['uid'];
+$isAdmin = ($_SESSION['role'] == 1);
 $pid = intval($_GET['id'] ?? 0);
 if($pid <= 0){
     header("Location: community.php");
@@ -66,7 +67,15 @@ $comList = $comments->fetchAll();
 </head>
 <body class="bg-gray-100 p-4 md:p-8">
 <div class="max-w-3xl mx-auto">
-    <a href="community.php" class="text-teal-600 mb-4 inline-block"><i class="fa fa-arrow-left"></i> 返回社区</a>
+    <div class="flex justify-between items-center mb-4">
+        <a href="community.php" class="text-teal-600"><i class="fa fa-arrow-left"></i> 返回社区</a>
+        <!-- 详情页删除按钮 -->
+        <?php if($info['uid'] == $uid || $isAdmin): ?>
+        <a href="community.php?del_post=<?=$pid?>" onclick="return confirm('彻底删除帖子？')" class="text-red-500">
+            <i class="fa fa-trash"></i> 删除帖子
+        </a>
+        <?php endif; ?>
+    </div>
     <?php if($msg): ?>
     <div class="p-3 bg-green-100 text-green-700 rounded mb-4"><?=$msg?></div>
     <?php endif; ?>
